@@ -887,12 +887,12 @@ test_secondmate_marked_request_reporting_contract() {
   touch "$home/config/wait-no-turns" "$home/config/fleet-ledger" "$home/config/ready-after-green"
   FM_HOME="$home" FM_SECONDMATE_CHARTER='Handle routed domain work.' \
     "$ROOT/bin/fm-brief.sh" existing-settings --secondmate --no-projects >/dev/null 2>&1
-  assert_no_grep '--task <child>' "$home/data/existing-settings/brief.md" \
+  assert_no_grep '--task <child>' "$(fm_test_task_brief "$home" existing-settings _none)" \
     "pre-existing settings must not enable child results"
   touch "$home/config/reply-child-state"
   FM_HOME="$home" FM_SECONDMATE_CHARTER='Handle routed domain work.' \
     "$ROOT/bin/fm-brief.sh" child-results --secondmate --no-projects >/dev/null 2>&1
-  brief="$home/data/child-results/brief.md"
+  brief=$(fm_test_task_brief "$home" child-results _none)
   # shellcheck disable=SC2016 # Backticks are literal generated brief text.
   assert_grep 'run `bin/fm-secondmate-report.sh --task <child> <verb> <corr_id> <note>` with `--task <child>` before the verb' "$brief" \
     "opted-in charter lost the child-report invocation"
@@ -1644,7 +1644,7 @@ test_closes_is_rendered_only_when_set() {
 
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-closes-nm some-proj --mode no-mistakes --closes 8504 >/dev/null 2>&1 \
     || fail "no-mistakes --closes should scaffold"
-  brief="$home/data/brief-closes-nm/brief.md"
+  brief=$(fm_test_task_brief "$home" brief-closes-nm some-proj)
   assert_grep 'Delivery contract: mode=no-mistakes closes=8504' "$brief" \
     "the delivery contract line does not record the linked issue"
   # shellcheck disable=SC2016  # literal backticks in rendered prose must stay unexpanded
@@ -1654,7 +1654,7 @@ test_closes_is_rendered_only_when_set() {
 
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-closes-manual some-proj --mode no-mistakes --pr manual --closes 8504 >/dev/null 2>&1 \
     || fail "pr=manual --closes should scaffold"
-  brief="$home/data/brief-closes-manual/brief.md"
+  brief=$(fm_test_task_brief "$home" brief-closes-manual some-proj)
   assert_grep 'Delivery contract: mode=no-mistakes closes=8504 pr=manual' "$brief" \
     "the pr=manual contract line does not record the linked issue"
   ! grep -q -e '--closes' "$brief" || fail "the pr=manual brief asks for --closes, which no-mistakes refuses with --skip pr"
@@ -1667,7 +1667,7 @@ test_closes_is_rendered_only_when_set() {
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-closes-none-manual some-proj --mode no-mistakes --pr manual >/dev/null 2>&1 \
     || fail "pr=manual without --closes should scaffold"
   for id in brief-closes-none brief-closes-none-manual; do
-    ! grep -q -e 'closes=' -e '--closes' -e 'Closes #' "$home/data/$id/brief.md" || fail "$id mentions a linked issue although none was given"
+    ! grep -q -e 'closes=' -e '--closes' -e 'Closes #' "$(fm_test_task_brief "$home" "$id" some-proj)" || fail "$id mentions a linked issue although none was given"
   done
 
   while IFS='|' read -r label args expect; do
@@ -1676,7 +1676,7 @@ test_closes_is_rendered_only_when_set() {
     out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-closes-bad some-proj $args 2>&1); rc=$?
     expect_code 1 "$rc" "$label must be refused"
     assert_contains "$out" "$expect" "$label was refused without its reason"
-    [ ! -e "$home/data/brief-closes-bad/brief.md" ] || fail "$label left a brief behind"
+    ! fm_task_data_find "$home/data" brief-closes-bad >/dev/null || fail "$label left a brief behind"
   done <<'ROWS'
 zero|--mode no-mistakes --closes 0|not a positive issue number
 leading zero|--mode no-mistakes --closes 08|not a positive issue number
