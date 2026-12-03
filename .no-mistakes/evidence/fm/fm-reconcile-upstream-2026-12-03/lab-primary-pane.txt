@@ -1,0 +1,17 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 with medium effort · Claude Team
+ ▝▝   ▝▝   ~/.no-mistakes/worktrees/6b5c7015552c/01M8YYKZ929AQMCMWJ3D6647BX
+  ⎿  SessionStart:startup hook failed
+     Failed to run: prompt-type hooks are not supported for SessionStart events (no conversation context is available). Use a command-type hook instead.
+❯ Run exactly: bin/fm-brief.sh lab-2 demo --mode no-mistakes --title "Lab primary task" --closes 7 && cat "$FM_HOME/data/tasks/demo/lab-2/task.meta" && grep -n "closes"
+  "$FM_HOME/data/tasks/demo/lab-2/brief.md" | head -3 . Then reply with one line: PRIMARY-OK plus the value of $FM_HOME.
+  Ran 1 shell command
+⏺ PRIMARY-OK /var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fm-lab.RRVG7v (captain, the instructions were created; the closes=7 reference is in the instructions but not in the task's metadata file)
+✻ Worked for 9s · done 10:03 PM
+Cache █████░░░░░ 50% hit (139k cached) · warm 59:56 left [ Compact ]                                                                                                                                [-]
+● full  $0.58  last $0.58  10s                                                                                                                                        Review  Audit  Board  Details
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   ~/./w/6/01M8YYKZ929AQMCMWJ3D6647BX  83ce7a02  ⊘  Opus 5.5  🌕 18%
+  ⏵⏵ auto mode on (shift+tab to cycle)

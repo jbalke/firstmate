@@ -1,0 +1,19 @@
+$ fm-brief.sh demo-1 demo --mode no-mistakes --title "Demo closes task" --closes 42
+scaffolded: /var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fm-lab.RRVG7v/data/tasks/demo/demo-1/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+exit=0
+$ fm-brief.sh demo-2 demo --mode no-mistakes --closes "42; rm -rf /"
+error: fm-brief.sh --closes: closes '42; rm -rf /' is not a positive issue number
+exit=1
+--- files
+/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fm-lab.RRVG7v/data/tasks/demo/demo-1/task.meta
+/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fm-lab.RRVG7v/data/tasks/demo/demo-1/brief.md
+--- task.meta
+project=demo
+title=Demo closes task
+kind=ship
+created=2026-12-03
+--- brief lines mentioning closes/42/title
+59:   A decision or blocker you opened stays open until a `resolved` line carrying its exact key lands; a later `done:` or `working:` line never closes it, even when the answer is what started that work.
+103:Delivery contract: mode=no-mistakes closes=42
+109:This task closes issue #42: pass `--closes 42` on every `no-mistakes axi run` that starts a run, including a new run after a failed or cancelled one, because a run started without it drops the closing reference from the PR body.
+159:A scratch or temp path is deleted at cleanup, so evidence left there stops existing when the task closes.
