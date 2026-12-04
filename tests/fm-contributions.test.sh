@@ -772,7 +772,17 @@ test_unreadable_pending_is_not_empty() {
   if with_home "$home" "$ROOT/bin/fm-contributions.sh" pending > "$home/pending.json" 2> "$home/pending.err"; then
     fail 'an unreadable signal record was presented as an empty inbox'
   fi
-  pass 'unreadable pending signals refuse an empty-inbox claim'
+  home=$(new_home oversized-pending)
+  record "$home" oversized 16 open mergeable
+  # The pad goes through a file: a 1 MiB argument exceeds the exec limit.
+  head -c 1048576 /dev/zero | tr '\0' x > "$home/pad.txt"
+  jq --rawfile pad "$home/pad.txt" '.pad = $pad' "$home/data/oversized/contributions.json" > "$home/oversized.json"
+  mv "$home/oversized.json" "$home/data/oversized/contributions.json"
+  [ "$(wc -c < "$home/data/oversized/contributions.json")" -gt 1048576 ] || fail 'oversized fixture was not built'
+  if with_home "$home" "$ROOT/bin/fm-contributions.sh" pending > "$home/pending.json" 2> "$home/pending.err"; then
+    fail 'a record over 1 MiB was read instead of refused'
+  fi
+  pass 'unreadable or oversized pending signals refuse an empty-inbox claim'
 }
 
 # Each record's durable task identity is the directory the snapshot loop finds
@@ -1824,17 +1834,20 @@ test_data_root_trailing_slash() {
 
 test_grouped_symlink_refusal() {
   local home level target linked
-  for level in tasks project task record; do
+  for level in tasks project task record legacy; do
     home=$(new_home "symlink-$level")
     forge_home "$home"
-    mkdir -p "$home/data/tasks/sample/delivery"
-    mv "$home/data/delivery/contributions.json" "$home/data/tasks/sample/delivery/contributions.json"
-    rmdir "$home/data/delivery"
+    if [ "$level" != legacy ]; then
+      mkdir -p "$home/data/tasks/sample/delivery"
+      mv "$home/data/delivery/contributions.json" "$home/data/tasks/sample/delivery/contributions.json"
+      rmdir "$home/data/delivery"
+    fi
     case "$level" in
       tasks) linked="$home/data/tasks" ;;
       project) linked="$home/data/tasks/sample" ;;
       task) linked="$home/data/tasks/sample/delivery" ;;
       record) linked="$home/data/tasks/sample/delivery/contributions.json" ;;
+      legacy) linked="$home/data/delivery" ;;
     esac
     target="$home/linked-target"
     mv "$linked" "$target"
@@ -1846,7 +1859,7 @@ test_grouped_symlink_refusal() {
       fail "poll wrote through symlink at $level"
     fi
   done
-  pass 'grouped contribution paths refuse symlinks at every new level'
+  pass 'grouped and legacy contribution paths refuse symlinks at every level'
 }
 
 test_retire_ends_observation_of_a_gone_contribution() {

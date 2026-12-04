@@ -241,7 +241,7 @@ safe_record_path() {
   while [ "$path" != "$DATA" ]; do
     case "$path" in "$DATA"/*) ;; *) return 1 ;; esac
     [ ! -L "$path" ] || return 1
-    path=$(dirname "$path")
+    fm_dirname_to path "$path"
   done
   [ ! -L "$DATA" ]
 }
@@ -257,14 +257,31 @@ read_saved() {
     [ -e "$file" ] || [ -L "$file" ] || continue
     fm_dirname_to dir "$file"
     fm_basename_to task "$dir"
-    selected=$(fm_task_data_find "$DATA" "$task") || { ERRORS=$((ERRORS + 1)); continue; }
+    fm_task_data_find_to selected "$DATA" "$task" || { ERRORS=$((ERRORS + 1)); continue; }
     [ "$dir" = "$selected" ] || continue
-    if ! safe_record_path "$file" || [ ! -f "$file" ] || [ "$(wc -c < "$file")" -gt 1048576 ]; then
+    if ! safe_record_path "$file" || [ ! -f "$file" ]; then
       ERRORS=$((ERRORS + 1))
       continue
     fi
     files+=("$file"); tasks+=("$task")
   done
+  # Refuse records over 1 MiB with one size read for every file: a fork per
+  # record outgrows the watcher's check timeout. xargs splits under ARG_MAX.
+  local i
+  local -a oversized=() kept_files=() kept_tasks=()
+  if [ "${#files[@]}" -gt 0 ]; then
+    while IFS= read -r -d '' file; do oversized+=("$file"); done < <(printf '%s\0' "${files[@]}" \
+      | xargs -0 sh -c 'exec find "$@" -prune -size +1048576c -print0' sh)
+  fi
+  if [ "${#oversized[@]}" -gt 0 ]; then
+    for i in "${!files[@]}"; do
+      for file in "${oversized[@]}"; do
+        [ "$file" != "${files[i]}" ] || { ERRORS=$((ERRORS + 1)); continue 2; }
+      done
+      kept_files+=("${files[i]}"); kept_tasks+=("${tasks[i]}")
+    done
+    files=(${kept_files[@]+"${kept_files[@]}"}); tasks=(${kept_tasks[@]+"${kept_tasks[@]}"})
+  fi
   # Validate records in bounded jq batches: one process per file outgrows the
   # watcher's check timeout, and one process for all files outgrows ARG_MAX.
   [ "${#files[@]}" -gt 0 ] || { printf '[]\n' > "$TMP/saved.json"; return 0; }
@@ -662,7 +679,7 @@ clear_unsupported_errors() {
 }
 
 poll() {
-  local task url old kind error observed why unreported=$'\n'
+  local task url old kind error observed why policy_dir unreported=$'\n'
   local -a row
   acquire
   get_input
@@ -701,7 +718,11 @@ poll() {
         for task in "${row[@]:2}"; do
           case "${row[0]}:$unreported" in
             final:*|*$'\n'"$task"$'\t'"${row[1]}"$'\n'*) ;;
-            *) [ -f "$(fm_task_data_find "$DATA" "$task" || true)/hold-pr-policy.json" ] || continue ;;
+            *)
+              policy_dir=
+              fm_task_data_find_to policy_dir "$DATA" "$task" || true
+              [ -f "$policy_dir/hold-pr-policy.json" ] || continue
+              ;;
           esac
           terminal_hold_event "$task" "${row[1]}"
         done
