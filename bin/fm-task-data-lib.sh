@@ -90,15 +90,23 @@ fm_task_data_project_slug() {  # <project>
 # Print the existing durable data directory for a task, or fail with no output.
 # New layout wins over legacy so a migrated task is never read from both.
 fm_task_data_find() {  # <data-root> <task-id>
-  local data=$1 id=$2 candidate
-  fm_task_data_valid_id "$id" || return 1
-  for candidate in "$data/$FM_TASK_DATA_SUBDIR"/*/"$id"; do
-    [ -d "$candidate" ] || continue
-    printf '%s\n' "$candidate"
+  local found
+  fm_task_data_find_to found "$1" "$2" || return 1
+  printf '%s\n' "$found"
+}
+
+# fm_task_data_find without a subshell: assign the directory to <output-variable>
+# so a caller walking many records forks nothing per record.
+fm_task_data_find_to() {  # <output-variable> <data-root> <task-id>
+  local fm_data=$2 fm_id=$3 fm_candidate
+  fm_task_data_valid_id "$fm_id" || return 1
+  for fm_candidate in "$fm_data/$FM_TASK_DATA_SUBDIR"/*/"$fm_id"; do
+    [ -d "$fm_candidate" ] || continue
+    printf -v "$1" '%s' "$fm_candidate"
     return 0
   done
-  if [ -d "$data/$id" ]; then
-    printf '%s\n' "$data/$id"
+  if [ -d "$fm_data/$fm_id" ]; then
+    printf -v "$1" '%s' "$fm_data/$fm_id"
     return 0
   fi
   return 1
