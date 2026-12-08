@@ -11,6 +11,16 @@
 # is left untouched and reported as a quantified, loud "STUCK: ... N commits behind
 # ... - needs attention" warning rather than a quiet drift. Nothing is ever forced,
 # stashed, or discarded.
+# Submodules: after each fast-forward, every initialized submodule (nested ones
+# too) is moved to the commit the new HEAD records. A clone on <default> whose
+# only change is submodule pointer drift (a submodule still at an old commit) is
+# self-repaired the same way before syncing. A submodule moves only when it has
+# no uncommitted changes and its current commit is on one of its remote-tracking
+# branches, so nothing unlanded is stranded; any other submodule, or a failed
+# submodule update or fetch, is left as it was and reported as a
+# "submodule <path>: left as is: ..." line, and a clone it leaves dirty is still
+# reported STUCK. A failed submodule update never turns a successful branch sync
+# into a failure. See sync_submodules.
 # Still skips (benignly) local-only/no-origin projects, missing remotes/branches,
 # and fetch failures. A project whose registry entry bin/fm-project-mode.sh
 # refuses is skipped too, naming that command so its refusal is readable, rather
@@ -290,6 +300,43 @@ stuck_state() {
   printf '%s\n' "$s"
 }
 
+# sync_submodules <repo> <path-prefix>: apply the header's submodule rule to
+# every initialized submodule of <repo>, depth first. Each level moves with a
+# plain, non-recursive `git submodule update --checkout`, so every nested
+# submodule passes its own safety check before it moves.
+sync_submodules() {
+  local repo=$1 prefix=$2 entry meta sub_path sub recorded current out
+  # No .gitmodules, no submodules: skip the index walk.
+  [ -f "$repo/.gitmodules" ] || return 0
+  while IFS= read -r -d '' entry; do
+    meta=${entry%%$'\t'*}
+    sub_path=${entry#*$'\t'}
+    case "$meta" in 160000\ *) ;; *) continue ;; esac
+    recorded=${meta#160000 }
+    recorded=${recorded%% *}
+    sub="$repo/$sub_path"
+    # An uninitialized submodule has no .git; git -C would walk up to $repo.
+    [ -e "$sub/.git" ] || continue
+    current=$(git -C "$sub" rev-parse --verify --quiet HEAD 2>/dev/null) || current=""
+    if [ "$current" != "$recorded" ]; then
+      if [ -n "$(git -C "$sub" status --porcelain --ignore-submodules=all 2>/dev/null | head -1)" ]; then
+        echo "$label: submodule $prefix$sub_path: left as is: uncommitted changes"
+        continue
+      fi
+      if [ -z "$current" ] || [ -z "$(git -C "$sub" for-each-ref --count=1 --contains "$current" --format='%(refname)' refs/remotes 2>/dev/null)" ]; then
+        echo "$label: submodule $prefix$sub_path: left as is: commit ${current:0:12} is on no remote branch"
+        continue
+      fi
+      if ! out=$(git -C "$repo" submodule --quiet update --checkout -- "$sub_path" 2>&1); then
+        echo "$label: submodule $prefix$sub_path: left as is: update failed: $(first_line "$out")"
+        continue
+      fi
+      echo "$label: submodule $prefix$sub_path: updated ${current:0:12}..${recorded:0:12}"
+    fi
+    sync_submodules "$sub" "$prefix$sub_path/"
+  done < <(git -C "$repo" ls-files -s -z 2>/dev/null)
+}
+
 # Loud, quantified report for a clone we deliberately leave untouched. Includes
 # how far behind origin/<default> it is, so a chronically-stuck clone is visibly
 # distinct from a benign one-off skip.
@@ -368,6 +415,16 @@ sync_project() {
   [ -z "$(git -C "$PROJ" status --porcelain 2>/dev/null | head -1)" ] || dirty=yes
   recovered=no
 
+  # Self-repair submodule pointer drift (a submodule left at an old commit by an
+  # earlier fast-forward) on the default branch, but only when nothing else in
+  # the clone has changed; any change the repair could not clear stays dirty and
+  # is reported STUCK below.
+  if [ "$cur" = "$DEFAULT" ] && [ "$dirty" = yes ] \
+      && [ -z "$(git -C "$PROJ" status --porcelain --ignore-submodules=all 2>/dev/null | head -1)" ]; then
+    sync_submodules "$PROJ" ""
+    [ -n "$(git -C "$PROJ" status --porcelain 2>/dev/null | head -1)" ] || dirty=no
+  fi
+
   if [ "$cur" != "$DEFAULT" ]; then
     # Off the default branch. Auto-recover only the one unambiguously safe drift:
     # a clean, detached HEAD that holds no unique commits (it is an ancestor of
@@ -444,6 +501,7 @@ sync_project() {
   else
     echo "$label: synced $before..$after"
   fi
+  sync_submodules "$PROJ" ""
   return 0
 }
 
