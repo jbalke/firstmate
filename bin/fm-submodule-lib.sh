@@ -54,10 +54,10 @@ fm_submodule_blocker() {
 # fm_submodule_each <repo>: print "<recorded-sha> <path>" for every initialized
 # submodule of <repo>, NUL-terminated.
 fm_submodule_each() {
-  local repo=$1 entry meta key value pathspecs=()
+  local repo=$1 entry meta value pathspecs=()
   [ -f "$repo/.gitmodules" ] || return 0
   # Ask the index about the declared paths only, not every tracked file.
-  while read -r key value; do
+  while read -r _ value; do
     pathspecs+=(":(literal)$value")
   done < <(git config -f "$repo/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null)
   [ "${#pathspecs[@]}" -gt 0 ] || return 0
