@@ -1,0 +1,27 @@
+### S8 adversarial: armory drifted (safe) + sibling docs on its pin but with an untracked file -> nothing moved
+$ git status --porcelain
+ M armory
+ M docs
+armory HEAD 6751e17e79fd recorded c997e4badc6c
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: submodule docs: left as is: uncommitted changes
+vega-os: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+(exit 0)
+$ git status --porcelain
+ M armory
+ M docs
+armory HEAD 6751e17e79fd recorded c997e4badc6c
+
+### S9 detached-HEAD recovery, already current, pin differs -> re-attached and submodule follows
+superproject detached at 2e4738f; local main deleted
+$ git status --porcelain
+armory HEAD 6751e17e79fd recorded 6751e17e79fd
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: recovered: re-attached main (already current)
+vega-os: submodule armory: updated 6751e17e79fd..1aa7b91e7b51
+(exit 0)
+$ git status --porcelain
+armory HEAD 1aa7b91e7b51 recorded 1aa7b91e7b51
+branch: main
+
+lab removed: yes

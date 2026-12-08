@@ -1,0 +1,93 @@
+## lab home: /var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fm-lab.WJbzru (fixture: vega-os -> armory -> leaf, all on file:// origins)
+
+### S1 happy path: fast-forward that moves armory (and nested leaf) pin
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: synced fd73103..0bd10f0
+vega-os: submodule armory: updated 5761faa2ab81..863e1cb10f6a
+vega-os: submodule armory/leaf: updated 8918f928e899..69284b3fea3f
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+armory HEAD: 863e1cb10f6a  recorded: 863e1cb10f6a
+leaf HEAD: 69284b3fea3f recorded-in-armory: 69284b3fea3f
+
+### S2 field repro: clone already STUCK with only ' M armory' drift (old behavior), then sync self-repairs
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: 863e1cb10f6a  recorded: 6a64c1b6fb75
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: submodule armory: updated 863e1cb10f6a..6a64c1b6fb75
+vega-os: submodule armory/leaf: updated 69284b3fea3f..5d610ed33d9e
+vega-os: synced a9fb1aa..f525ef5
+vega-os: submodule armory: updated 6a64c1b6fb75..0beb1d48f241
+vega-os: submodule armory/leaf: updated 5d610ed33d9e..57fa3ff4f4c2
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+armory HEAD: 0beb1d48f241  recorded: 0beb1d48f241
+
+### S3 adversarial: drifted armory with its own edits -> left as is, STUCK, edits kept
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: submodule armory: left as is: uncommitted changes
+vega-os: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+armory/a still edited:  1 file changed, 1 insertion(+)
+
+### S4 adversarial: drifted armory on an unpublished commit -> left as is, STUCK, commit kept
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: e2c072254f6e  recorded: 10c383efdad3
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: submodule armory: left as is: commit e2c072254f6e is on no remote branch
+vega-os: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: e2c072254f6e  recorded: 10c383efdad3
+armory HEAD still unlanded commit e2c072254f6e: e2c072254f6e
+
+### S5 adversarial: drift beside another change in the clone (untracked file) -> nothing moved, STUCK
+$ git -C projects/vega-os status --porcelain
+ M armory
+?? stray.txt
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+ M armory
+?? stray.txt
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+
+### S6 adversarial: nested leaf under drifted armory has edits -> check blocks, armory not moved
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: submodule armory: left as is: submodule armory/leaf has uncommitted changes
+vega-os: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+leaf edit kept:  1 file changed, 1 insertion(+)
+
+### S7 cleanup confirm: with blockers removed, the same drift self-repairs
+$ git -C projects/vega-os status --porcelain
+ M armory
+armory HEAD: 0beb1d48f241  recorded: 10c383efdad3
+$ FM_HOME=$LAB bin/fm-fleet-sync.sh vega-os
+vega-os: submodule armory: updated 0beb1d48f241..10c383efdad3
+vega-os: submodule armory/leaf: updated 57fa3ff4f4c2..ddcee3097827
+vega-os: synced df1158b..0b6fe03
+vega-os: submodule armory: updated 10c383efdad3..d157a1a73ab7
+vega-os: submodule armory/leaf: updated ddcee3097827..82c649ef6544
+(exit 0)
+$ git -C projects/vega-os status --porcelain
+armory HEAD: d157a1a73ab7  recorded: d157a1a73ab7
+
+lab removed: yes
