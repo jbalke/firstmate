@@ -71,23 +71,46 @@ fm_submodule_each() {
   done < <(git -C "$repo" ls-files -s -z -- "${pathspecs[@]}" 2>/dev/null)
 }
 
+# fm_submodule_dirty <repo> <path-prefix>: print the path of the first
+# initialized submodule at any depth under <repo> with uncommitted changes of
+# its own; status 1 when there is none.
+fm_submodule_dirty() {
+  local repo=$1 prefix=$2 item path
+  while IFS= read -r -d '' item; do
+    path=${item#* }
+    if [ -n "$(git -C "$repo/$path" status --porcelain --ignore-submodules=all 2>/dev/null | head -1)" ]; then
+      echo "$prefix$path"
+      return 0
+    fi
+    fm_submodule_dirty "$repo/$path" "$prefix$path/" && return 0
+  done < <(fm_submodule_each "$repo")
+  return 1
+}
+
 # fm_submodule_sync <repo> <label> <move|check> [<path-prefix>]: with move,
 # move every drifted submodule of <repo>, nested ones too (depth first), under
-# the rule above; with check, move nothing and only report the drifted
-# submodules directly under <repo> that the rule would leave. Prints one
+# the rule above; with check, move nothing and report every submodule at any
+# depth that a move would leave changed: a drifted one the rule blocks or whose
+# own submodules carry uncommitted changes, and a non-drifted one with
+# uncommitted changes. Pins below a drifted submodule are only known once it
+# moves, so check leaves them to the move. Prints one
 # "<label>submodule <path>: updated <old>..<new>" or
-# "<label>submodule <path>: left as is: <why>" line per drifted submodule.
+# "<label>submodule <path>: left as is: <why>" line per such submodule.
 # A failed update (including its fetch) leaves that submodule as it was.
-# Returns 1 when any submodule was (or would be) left drifted.
+# Returns 1 when any submodule was (or would be) left changed.
 fm_submodule_sync() {
-  local repo=$1 label=$2 mode=$3 prefix=${4:-} item recorded path sub current why out rc=0
+  local repo=$1 label=$2 mode=$3 prefix=${4:-} item recorded path sub current why nested out rc=0
   while IFS= read -r -d '' item; do
     recorded=${item%% *}
     path=${item#* }
     sub="$repo/$path"
     current=$(git -C "$sub" rev-parse --verify --quiet HEAD 2>/dev/null) || current=""
     if [ "$current" != "$recorded" ]; then
-      if why=$(fm_submodule_blocker "$sub" "$current"); then
+      if ! why=$(fm_submodule_blocker "$sub" "$current") && [ "$mode" = check ] \
+        && nested=$(fm_submodule_dirty "$sub" "$prefix$path/"); then
+        why="submodule $nested has uncommitted changes"
+      fi
+      if [ -n "$why" ]; then
         echo "${label}submodule $prefix$path: left as is: $why"
         rc=1
         continue
@@ -99,9 +122,12 @@ fm_submodule_sync() {
         continue
       fi
       echo "${label}submodule $prefix$path: updated ${current:0:12}..${recorded:0:12}"
+    elif [ "$mode" = check ] && [ -n "$(git -C "$sub" status --porcelain --ignore-submodules=all 2>/dev/null | head -1)" ]; then
+      echo "${label}submodule $prefix$path: left as is: uncommitted changes"
+      rc=1
+      continue
     fi
-    [ "$mode" = move ] || continue
-    fm_submodule_sync "$sub" "$label" move "$prefix$path/" || rc=1
+    fm_submodule_sync "$sub" "$label" "$mode" "$prefix$path/" || rc=1
   done < <(fm_submodule_each "$repo")
   return "$rc"
 }

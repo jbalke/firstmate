@@ -4805,8 +4805,10 @@ freshen_spawn_worktree_base() { # <worktree> <base-branch> <project> <mode>; 2 w
     echo "error: could not inspect pooled worktree '$worktree' before refreshing its base" >&2
     return 1
   }
-  # Repair submodule pointer drift only when no drifted submodule is blocked,
-  # so a refusal below always leaves the slot as it was.
+  # Repair submodule pointer drift only when check finds no submodule, at any
+  # depth, that the move would leave changed, so a refusal below leaves the
+  # slot as it was. Pins below a drifted submodule are only known once it
+  # moves, so those are checked as they move.
   if [ -n "$status" ] && fm_submodule_only_drift "$worktree" \
     && fm_submodule_sync "$worktree" "error: pooled worktree '$worktree': " check >&2; then
     fm_submodule_sync "$worktree" "note: pooled worktree '$worktree': " move >&2 || true

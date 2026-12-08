@@ -433,6 +433,7 @@ sync_project() {
   if [ "$local_rev" = "$remote_rev" ]; then
     if [ "$recovered" = yes ]; then
       echo "$label: recovered: re-attached $DEFAULT (already current)"
+      fm_submodule_sync "$PROJ" "$label: " move || true
     else
       echo "$label: already current"
     fi
