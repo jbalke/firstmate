@@ -11,6 +11,15 @@
 # is left untouched and reported as a quantified, loud "STUCK: ... N commits behind
 # ... - needs attention" warning rather than a quiet drift. Nothing is ever forced,
 # stashed, or discarded.
+# Submodules: after each fast-forward, every initialized submodule (nested ones
+# too) is moved to the commit the new HEAD records. A clone on <default> whose
+# only change is submodule pointer drift (a submodule still at an old commit) is
+# self-repaired the same way before syncing. bin/fm-submodule-lib.sh owns the
+# rule for when a submodule may move; one that may not, or whose update or
+# fetch fails, is left as it was and reported as a
+# "submodule <path>: left as is: ..." line, and a clone it leaves dirty is still
+# reported STUCK. A failed submodule update never turns a successful branch sync
+# into a failure.
 # Still skips (benignly) local-only/no-origin projects, missing remotes/branches,
 # and fetch failures. A project whose registry entry bin/fm-project-mode.sh
 # refuses is skipped too, naming that command so its refusal is readable, rather
@@ -42,6 +51,8 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 # shellcheck source=bin/fm-lock-lib.sh
 . "$SCRIPT_DIR/fm-lock-lib.sh"
+# shellcheck source=bin/fm-submodule-lib.sh
+. "$SCRIPT_DIR/fm-submodule-lib.sh"
 # Inert unless FM_TIMING_LOG names a file; only the deferred network stage sets it.
 # shellcheck source=bin/fm-timing-lib.sh
 . "$SCRIPT_DIR/fm-timing-lib.sh"
@@ -368,6 +379,17 @@ sync_project() {
   [ -z "$(git -C "$PROJ" status --porcelain 2>/dev/null | head -1)" ] || dirty=yes
   recovered=no
 
+  # Self-repair submodule pointer drift (a submodule left at an old commit by an
+  # earlier fast-forward) on the default branch, but only when nothing else in
+  # the clone has changed and check finds no submodule, at any depth, that the
+  # move would leave changed; anything else stays dirty and is reported STUCK
+  # below.
+  if [ "$cur" = "$DEFAULT" ] && [ "$dirty" = yes ] && fm_submodule_only_drift "$PROJ" \
+    && fm_submodule_sync "$PROJ" "$label: " check; then
+    fm_submodule_sync "$PROJ" "$label: " move || true
+    [ -n "$(git -C "$PROJ" status --porcelain 2>/dev/null | head -1)" ] || dirty=no
+  fi
+
   if [ "$cur" != "$DEFAULT" ]; then
     # Off the default branch. Auto-recover only the one unambiguously safe drift:
     # a clean, detached HEAD that holds no unique commits (it is an ancestor of
@@ -413,6 +435,7 @@ sync_project() {
   if [ "$local_rev" = "$remote_rev" ]; then
     if [ "$recovered" = yes ]; then
       echo "$label: recovered: re-attached $DEFAULT (already current)"
+      fm_submodule_sync "$PROJ" "$label: " move || true
     else
       echo "$label: already current"
     fi
@@ -444,6 +467,7 @@ sync_project() {
   else
     echo "$label: synced $before..$after"
   fi
+  fm_submodule_sync "$PROJ" "$label: " move || true
   return 0
 }
 

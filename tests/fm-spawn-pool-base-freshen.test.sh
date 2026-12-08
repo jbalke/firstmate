@@ -459,12 +459,12 @@ test_unresolved_remote_default_refuses_pool() {
   pass "an unresolved remote default branch refuses the pooled worktree"
 }
 
-# A slot left on a stale submodule pin is the field failure this diagnosis exists
-# for: a refresh moved the superproject and left the submodule behind, so the
-# refusal fires a spawn later, on a slot whose own `git status` looks clean to the
-# operator. Nothing here is converged - the gate only has to say why. The fixture
-# only builds the repositories; the residue itself is produced by a real spawn, so
-# these tests cover the reset that actually strands the submodule.
+# A slot left on a stale submodule pin is the field failure the submodule repair
+# exists for: a base reset moved the superproject and left the submodule behind,
+# so the slot looked dirty to every later spawn. Spawn now moves submodules after
+# its own reset and repairs pure pointer drift before its clean check, under the
+# rule bin/fm-submodule-lib.sh owns; anything that rule will not move keeps the
+# refusal and leaves the slot untouched.
 make_submodule_case() {  # <name> <id>
   local name=$1 id=$2 case_dir home project origin pool publisher fakebin sub subpin1 subpin2 advanced
   case_dir="$TMP_ROOT/$name"
@@ -519,64 +519,63 @@ $1
 EOF
 }
 
-# The first of two consecutive spawns: it succeeds, resets the superproject onto
-# the base that moved the pin, and leaves the submodule checkout on the pin the
-# old base recorded. That reset is what strands the slot, so every case below
-# starts from residue this code path actually produced rather than a hand-built one.
-strand_submodule_pin_via_spawn() {  # <seed-id>
-  local id=$1 out status
-  fm_test_spawn_brief "$HOME_DIR" "$id"
-  out=$(run_spawn "$id" --mode no-mistakes --yolo off)
-  status=$?
-  expect_code 0 "$status" "the spawn that moves the submodule pin should succeed"
-  assert_contains "$out" "spawned $id" "the spawn that moves the submodule pin did not report success"
-  [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$ADVANCED_SHA" ] \
-    || fail "the first spawn did not move the pooled base across the moved submodule pin"
-  [ "$(git -C "$POOL_DIR/ui" rev-parse HEAD)" = "$SUBPIN1" ] \
-    || fail "the first spawn did not strand the submodule on the pin the old base recorded"
+# Strand the slot exactly as an older spawn (or any reset that ignores
+# submodules) did: move the superproject onto the base that changed the pin and
+# leave the submodule checkout on the pin the old base recorded.
+strand_submodule_pin() {
+  git -C "$POOL_DIR" fetch --quiet origin
+  git -C "$POOL_DIR" reset --quiet --hard "$ADVANCED_SHA"
+  git -C "$POOL_DIR/ui" checkout --quiet --detach "$SUBPIN1"
+  [ "$(git -C "$POOL_DIR" status --porcelain)" = " M ui" ] \
+    || fail "fixture did not leave submodule pointer drift as the only change"
 }
 
-test_stale_submodule_pin_explains_itself() {
-  local rec id out status before before_sub
+# assert_slot_untouched <head> <sub-head> <what>: a refusal moved nothing.
+assert_slot_untouched() {
+  [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$1" ] || fail "spawn moved HEAD while refusing $3"
+  [ "$(git -C "$POOL_DIR/ui" rev-parse HEAD)" = "$2" ] || fail "spawn moved the submodule while refusing $3"
+}
+
+test_submodules_follow_the_base_and_stale_pins_self_repair() {
+  local rec id seed out status
   id='pool-stale-pin-r7'
+  seed='pool-stale-pin-seed-r7'
   rec=$(make_submodule_case stale-pin "$id")
   read_submodule_case "$rec"
-  strand_submodule_pin_via_spawn 'pool-stale-pin-seed-r7'
-  git -C "$POOL_DIR" remote remove origin
-  before=$(git -C "$POOL_DIR" rev-parse HEAD)
-  before_sub=$(git -C "$POOL_DIR/ui" rev-parse HEAD)
 
+  # A spawn whose base reset moves the pin brings the submodule along.
+  fm_test_spawn_brief "$HOME_DIR" "$seed"
+  out=$(run_spawn "$seed" --mode no-mistakes --yolo off)
+  status=$?
+  expect_code 0 "$status" "the spawn that moves the submodule pin should succeed"
+  assert_contains "$out" "submodule ui: updated" "the spawn did not report moving the submodule"
+  [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$ADVANCED_SHA" ] \
+    || fail "the spawn did not move the pooled base across the moved submodule pin"
+  [ "$(git -C "$POOL_DIR/ui" rev-parse HEAD)" = "$SUBPIN2" ] \
+    || fail "the spawn left the submodule on the pin the old base recorded"
+  [ -z "$(git -C "$POOL_DIR" status --porcelain)" ] || fail "the launched slot is not clean"
+
+  # A slot already stranded by an older reset is repaired before the clean check.
+  # The origin goes so no base reset can mask the repair.
+  strand_submodule_pin
+  git -C "$POOL_DIR" remote remove origin
   out=$(run_spawn "$id" --mode no-mistakes --yolo off)
   status=$?
-  [ "$status" -ne 0 ] || fail "the second spawn launched from a slot carrying a stale submodule pin"
-  assert_contains "$out" "stale submodule checkout" \
-    "refusal did not name the cause as a stale submodule checkout"
-  assert_contains "$out" "submodule 'ui'" "refusal did not name the submodule"
-  assert_contains "$out" "$SUBPIN1" "refusal did not report the pin the slot actually has"
-  assert_contains "$out" "$SUBPIN2" "refusal did not report the pin the base records"
-  # No remedy is printed on purpose: the containment check reads local refs only,
-  # so a stale remote-tracking ref can make an unpushed commit look contained, and
-  # a checkout command on that judgement could cost the operator a commit.
-  assert_not_contains "$out" "submodule update --checkout" \
-    "refusal printed a remedy command the containment check cannot stand behind"
-  assert_not_contains "$out" "refusing to discard uncommitted work" \
-    "a stale pin was misreported as uncommitted work"
-  [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$before" ] \
-    || fail "spawn moved HEAD while refusing a stale submodule pin"
-  [ "$(git -C "$POOL_DIR/ui" rev-parse HEAD)" = "$before_sub" ] \
-    || fail "spawn converged the submodule; this gate must never touch the slot"
-  if [ "${FM_TEST_EVIDENCE:-0}" = 1 ]; then
-    printf '# observed stale-pin refusal: %s\n' "$(printf '%s\n' "$out" | grep 'submodule' | head -n 1)"
-  fi
-  pass "an origin-less pool with a stale submodule pin refuses while naming both pins and no remedy"
+  expect_code 0 "$status" "a slot whose only change is submodule pointer drift should launch"
+  assert_contains "$out" "spawned $id" "the repaired slot did not launch"
+  assert_contains "$out" "submodule ui: updated ${SUBPIN1:0:12}..${SUBPIN2:0:12}" \
+    "the repair did not name the submodule and both pins"
+  [ "$(git -C "$POOL_DIR/ui" rev-parse HEAD)" = "$SUBPIN2" ] || fail "the stale submodule was not repaired"
+  [ -z "$(git -C "$POOL_DIR" status --porcelain)" ] || fail "the repaired slot is not clean"
+  pass "submodules follow the spawn's base reset, and a stale pin on a clean published commit self-repairs"
 }
 
 test_unpushed_submodule_commit_is_still_uncommitted_work() {
-  local rec id out status unpushed before before_sub
+  local rec id out status unpushed before
   id='pool-sub-unpushed-r10'
   rec=$(make_submodule_case sub-unpushed "$id")
   read_submodule_case "$rec"
-  strand_submodule_pin_via_spawn 'pool-sub-unpushed-seed-r10'
+  strand_submodule_pin
   # A commit made inside the submodule and never pushed leaves the submodule work
   # tree clean and the pins different - the same two facts a stale pin shows. Any
   # checkout of the recorded pin would move HEAD off this commit and leave it
@@ -588,28 +587,18 @@ test_unpushed_submodule_commit_is_still_uncommitted_work() {
   unpushed=$(git -C "$POOL_DIR/ui" rev-parse HEAD)
   [ -z "$(git -C "$POOL_DIR/ui" status --porcelain)" ] \
     || fail "fixture did not leave the submodule work tree clean"
-  [ "$unpushed" != "$(git -C "$POOL_DIR" rev-parse "HEAD:ui")" ] \
-    || fail "fixture did not leave the recorded pin different from what is checked out"
   before=$(git -C "$POOL_DIR" rev-parse HEAD)
-  before_sub=$unpushed
 
   out=$(run_spawn "$id" --mode no-mistakes --yolo off)
   status=$?
   [ "$status" -ne 0 ] || fail "spawn launched from a slot holding an unpushed submodule commit"
   assert_contains "$out" "refusing to discard uncommitted work" \
     "an unpushed submodule commit was not refused as uncommitted work"
-  assert_not_contains "$out" "stale submodule checkout" \
-    "an unpushed submodule commit was misreported as a stale pin"
-  assert_not_contains "$out" "is checked out at" \
-    "an unpushed submodule commit still drew the stale-pin diagnosis"
-  [ "$(git -C "$POOL_DIR/ui" rev-parse HEAD)" = "$before_sub" ] \
-    || fail "spawn moved the submodule off its unpushed commit"
-  git -C "$POOL_DIR/ui" cat-file -e "$unpushed^{commit}" \
-    || fail "the unpushed submodule commit did not survive the refusal"
+  assert_contains "$out" "submodule ui: left as is: commit ${unpushed:0:12} is on no remote branch" \
+    "the refusal did not name the unpushed submodule commit"
+  assert_slot_untouched "$before" "$unpushed" "a slot holding an unpushed submodule commit"
   assert_grep 'unlanded submodule work' "$POOL_DIR/ui/unlanded.txt" \
     "spawn discarded the unpushed submodule work while refusing the pool"
-  [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$before" ] \
-    || fail "spawn moved HEAD while refusing a slot holding an unpushed submodule commit"
   pass "an unpushed submodule commit keeps the uncommitted-work refusal and survives it"
 }
 
@@ -618,9 +607,9 @@ test_work_inside_submodule_is_still_uncommitted_work() {
   id='pool-sub-work-r8'
   rec=$(make_submodule_case sub-work "$id")
   read_submodule_case "$rec"
-  strand_submodule_pin_via_spawn 'pool-sub-work-seed-r8'
+  strand_submodule_pin
   # Put the submodule back on the pin the base records, so the ONLY deviation is
-  # real work inside it. This must never be softened into a stale-pin diagnosis.
+  # real work inside it.
   git -C "$POOL_DIR/ui" checkout --quiet "$SUBPIN2"
   printf 'work that must survive\n' > "$POOL_DIR/ui/keep-me.txt"
 
@@ -629,21 +618,18 @@ test_work_inside_submodule_is_still_uncommitted_work() {
   [ "$status" -ne 0 ] || fail "spawn launched from a slot holding work inside a submodule"
   assert_contains "$out" "refusing to discard uncommitted work" \
     "work inside a submodule was not refused as uncommitted work"
-  assert_not_contains "$out" "stale submodule checkout" \
-    "real work inside a submodule was misreported as a stale pin"
+  assert_slot_untouched "$ADVANCED_SHA" "$SUBPIN2" "a slot holding work inside a submodule"
   assert_grep 'work that must survive' "$POOL_DIR/ui/keep-me.txt" \
     "spawn discarded work inside the submodule while refusing the pool"
-  pass "work inside a submodule is still refused as uncommitted work, not called stale"
+  pass "work inside a submodule is still refused as uncommitted work"
 }
 
-test_stale_pin_carrying_real_work_is_not_called_stale() {
+test_stale_pin_carrying_real_work_is_refused_untouched() {
   local rec id out status
   id='pool-sub-both-r9'
   rec=$(make_submodule_case sub-both "$id")
   read_submodule_case "$rec"
-  strand_submodule_pin_via_spawn 'pool-sub-both-seed-r9'
-  # Stale pin AND real work inside it: calling this merely stale would be wrong, so
-  # the refusal must stay the conservative one.
+  strand_submodule_pin
   printf 'work that must survive\n' > "$POOL_DIR/ui/keep-me.txt"
 
   out=$(run_spawn "$id" --mode no-mistakes --yolo off)
@@ -651,21 +637,20 @@ test_stale_pin_carrying_real_work_is_not_called_stale() {
   [ "$status" -ne 0 ] || fail "spawn launched from a slot with a stale pin and work inside it"
   assert_contains "$out" "refusing to discard uncommitted work" \
     "a stale pin carrying real work was not refused as uncommitted work"
-  assert_not_contains "$out" "stale submodule checkout" \
-    "a submodule holding real work was reported as merely stale"
+  assert_contains "$out" "submodule ui: left as is: uncommitted changes" \
+    "the refusal did not name the submodule holding work"
+  assert_slot_untouched "$ADVANCED_SHA" "$SUBPIN1" "a stale pin carrying real work"
   assert_grep 'work that must survive' "$POOL_DIR/ui/keep-me.txt" \
     "spawn discarded work inside the submodule while refusing the pool"
-  pass "a stale pin carrying real work is refused conservatively, never called stale"
+  pass "a stale pin carrying real work is refused and left untouched"
 }
 
-test_stale_pin_beside_other_dirt_reports_one_verdict() {
+test_stale_pin_beside_other_dirt_is_refused_untouched() {
   local rec id out status
   id='pool-sub-mixed-r11'
   rec=$(make_submodule_case sub-mixed "$id")
   read_submodule_case "$rec"
-  strand_submodule_pin_via_spawn 'pool-sub-mixed-seed-r11'
-  # Git sorts status paths, so the stale 'ui' entry is scanned before this file.
-  # The conservative verdict must not arrive contradicted by a stale-pin line.
+  strand_submodule_pin
   printf 'notes the operator still wants\n' > "$POOL_DIR/zz-notes.txt"
 
   out=$(run_spawn "$id" --mode no-mistakes --yolo off)
@@ -673,13 +658,10 @@ test_stale_pin_beside_other_dirt_reports_one_verdict() {
   [ "$status" -ne 0 ] || fail "spawn launched from a slot with a stale pin beside an untracked file"
   assert_contains "$out" "refusing to discard uncommitted work" \
     "a stale pin beside an untracked file was not refused as uncommitted work"
-  assert_not_contains "$out" "stale submodule checkout" \
-    "a slot carrying more than a stale pin was reported as merely stale"
-  assert_not_contains "$out" "is checked out at" \
-    "the stale-pin diagnosis was printed alongside the conservative refusal"
+  assert_slot_untouched "$ADVANCED_SHA" "$SUBPIN1" "a stale pin beside other dirt"
   assert_grep 'notes the operator still wants' "$POOL_DIR/zz-notes.txt" \
     "spawn discarded the untracked file while refusing the pool"
-  pass "a stale pin beside other dirt yields the conservative refusal alone, with no stale-pin line"
+  pass "a stale pin beside other dirt is refused and the submodule is not repaired"
 }
 
 # Re-lay a case's pooled worktree as a managed Treehouse slot: <pool>/<slot>/<repo>
@@ -1401,11 +1383,11 @@ test_origin_config_without_url_refuses_pool
 test_empty_origin_config_section_refuses_pool
 test_empty_only_included_origin_config_section_launches_pool
 test_inactive_conditional_origin_include_launches_pool
-test_stale_submodule_pin_explains_itself
+test_submodules_follow_the_base_and_stale_pins_self_repair
 test_unpushed_submodule_commit_is_still_uncommitted_work
 test_work_inside_submodule_is_still_uncommitted_work
-test_stale_pin_carrying_real_work_is_not_called_stale
-test_stale_pin_beside_other_dirt_reports_one_verdict
+test_stale_pin_carrying_real_work_is_refused_untouched
+test_stale_pin_beside_other_dirt_is_refused_untouched
 test_default_keeps_origin_tip_while_the_primary_leads
 test_opt_in_base_follows_the_delivery_and_the_review_follows_the_base
 test_opt_in_keeps_a_named_base_branch_on_origin

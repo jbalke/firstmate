@@ -55,26 +55,30 @@ commit_file() {
   git -C "$dir" commit -qm "$msg"
 }
 
-# build_pair <home> <name>: create projects/<name>, a clone of a fresh bare origin
-# with one commit on main, plus a side "work-<name>" repo wired to that origin for
-# advancing it later. Portable branch naming (no init -b) for older git.
-build_pair() {
-  local home=$1 name=$2 work remote clone remote_abs
+# new_origin <home> <name>: a work-<name> repo with one commit on main, pushed to a fresh
+# bare origin at remotes/<name>.git. Portable branch naming (no init -b) for
+# older git. Echoes the origin's file:// URL.
+new_origin() {
+  local home=$1 name=$2 work remote_abs
   work="$home/work-$name"
-  remote="$home/remotes/$name.git"
-  clone="$home/projects/$name"
   mkdir -p "$home/remotes"
-
   git init -q "$work"
   git -C "$work" symbolic-ref HEAD refs/heads/main
   commit_file "$work" file.txt v0 C0
-
-  git clone --quiet --bare "$work" "$remote"
-  remote_abs=$(cd "$remote" && pwd)
+  git clone --quiet --bare "$work" "$home/remotes/$name.git"
+  remote_abs=$(cd "$home/remotes/$name.git" && pwd)
   git -C "$work" remote add origin "file://$remote_abs"
   git -C "$work" push -q -u origin main
+  printf 'file://%s\n' "$remote_abs"
+}
 
-  git clone --quiet "file://$remote_abs" "$clone"
+# build_pair <home> <name>: create projects/<name>, a clone of a fresh bare origin
+# with one commit on main, plus a side "work-<name>" repo wired to that origin for
+# advancing it later (see new_origin). Echoes the clone path.
+build_pair() {
+  local home=$1 name=$2 clone
+  clone="$home/projects/$name"
+  git clone --quiet "$(new_origin "$home" "$name")" "$clone"
   printf '%s\n' "$clone"
 }
 
@@ -233,6 +237,59 @@ run_sync_guarded() {
   FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
     "$ROOT/bin/fm-fleet-sync.sh" "$@" >"$outf" 2>"$errf"
 }
+
+# --- submodule fixtures -----------------------------------------------------
+
+# Local file:// submodule URLs need this since git 2.38; exported so the synced
+# script's own submodule fetches inherit it.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+
+# bump_gitlink <home> <parent> <path>: move <parent>'s submodule <path> to that
+# submodule origin's latest main and push the new gitlink.
+bump_gitlink() {
+  local home=$1 parent=$2 path=$3 work
+  work="$home/work-$parent"
+  git -C "$work/$path" pull -q --ff-only origin main
+  git -C "$work/$path" submodule --quiet update --init --recursive
+  git -C "$work" add "$path"
+  git -C "$work" commit -qm "bump $path"
+  git -C "$work" push -q origin main
+}
+
+# build_super <home> <name>: projects/<name> with submodule "armory", which itself
+# holds nested submodule "leaf"; all three have bare origins (named <name>-*, as
+# every test shares one home). Leaves the clone fully checked out and in step,
+# then advances origin twice (armory bumped each time, leaf on the second) and
+# fast-forwards the clone WITHOUT touching submodules: the clone sits one commit
+# behind origin/main with armory drifted, the state that left vega-os STUCK.
+# Echoes the clone path.
+build_super() {
+  local home=$1 name=$2 leaf_url armory_url super_url clone
+  leaf_url=$(new_origin "$home" "$name-leaf")
+  armory_url=$(new_origin "$home" "$name-armory")
+  super_url=$(new_origin "$home" "$name-super")
+  git -C "$home/work-$name-armory" submodule --quiet add "$leaf_url" leaf
+  git -C "$home/work-$name-armory" commit -qm "add leaf"
+  git -C "$home/work-$name-armory" push -q origin main
+  git -C "$home/work-$name-super" submodule --quiet add "$armory_url" armory
+  git -C "$home/work-$name-super" submodule --quiet update --init --recursive
+  git -C "$home/work-$name-super" commit -qm "add armory"
+  git -C "$home/work-$name-super" push -q origin main
+  clone="$home/projects/$name"
+  git clone --quiet --recurse-submodules "$super_url" "$clone"
+
+  advance_origin "$home" "$name-armory" A1
+  bump_gitlink "$home" "$name-super" armory
+  git -C "$clone" pull -q --ff-only --no-recurse-submodules origin main
+
+  advance_origin "$home" "$name-leaf" L1
+  bump_gitlink "$home" "$name-armory" leaf
+  bump_gitlink "$home" "$name-super" armory
+  printf '%s\n' "$clone"
+}
+
+# recorded <repo> <path>: the commit <repo>'s HEAD records for submodule <path>.
+recorded() { git -C "$1" rev-parse "HEAD:$2"; }
 
 # --- tests ------------------------------------------------------------------
 
@@ -747,6 +804,56 @@ test_non_signature_fetch_failure_is_not_retried() {
   pass "a non-packed-refs.lock fetch failure keeps today's behavior (no retry)"
 }
 
+test_submodule_drift_repairs_and_follows_sync() {
+  local home clone out
+  home=$(new_home)
+  clone=$(build_super "$home" subok)
+  [ "$(git -C "$clone" status --porcelain)" = " M armory" ] || fail "fixture did not drift armory"
+
+  out=$(run_sync "$home" "$clone")
+
+  assert_contains "$out" "subok: submodule armory: updated" "drifted submodule repair is reported"
+  assert_contains "$out" "subok: synced" "repaired clone syncs"
+  assert_contains "$out" "subok: submodule armory/leaf: updated" "nested submodule update is reported"
+  assert_not_contains "$out" "STUCK" "pointer drift alone is not STUCK"
+  [ "$(head_sha "$clone")" = "$(git -C "$clone" rev-parse origin/main)" ] || fail "clone was not fast-forwarded"
+  [ "$(head_sha "$clone/armory")" = "$(recorded "$clone" armory)" ] || fail "armory not at the recorded commit"
+  [ "$(head_sha "$clone/armory/leaf")" = "$(recorded "$clone/armory" leaf)" ] || fail "leaf not at the recorded commit"
+  [ -z "$(git -C "$clone" status --porcelain)" ] || fail "clone left dirty after sync"
+  pass "submodule pointer drift self-repairs and submodules follow the fast-forward"
+}
+
+test_submodule_with_edits_is_stuck_untouched() {
+  local home clone out before
+  home=$(new_home)
+  clone=$(build_super "$home" subedit)
+  before=$(head_sha "$clone/armory")
+  printf 'local edit\n' >> "$clone/armory/file.txt"
+
+  out=$(run_sync "$home" "$clone")
+
+  assert_contains "$out" "subedit: submodule armory: left as is: uncommitted changes" "edited submodule is reported"
+  assert_contains "$out" "subedit: STUCK: on branch main with uncommitted changes" "edited submodule keeps the clone STUCK"
+  [ "$(head_sha "$clone/armory")" = "$before" ] || fail "edited submodule was moved"
+  grep -q "local edit" "$clone/armory/file.txt" || fail "submodule edit was discarded"
+  pass "submodule with its own edits is left as is and the clone stays STUCK"
+}
+
+test_submodule_on_unpublished_commit_is_stuck_untouched() {
+  local home clone out unpublished
+  home=$(new_home)
+  clone=$(build_super "$home" subpriv)
+  commit_file "$clone/armory" local.txt local "unpublished armory commit"
+  unpublished=$(head_sha "$clone/armory")
+
+  out=$(run_sync "$home" "$clone")
+
+  assert_contains "$out" "subpriv: submodule armory: left as is: commit ${unpublished:0:12} is on no remote branch" "unpublished submodule commit is reported"
+  assert_contains "$out" "subpriv: STUCK:" "unpublished submodule commit keeps the clone STUCK"
+  [ "$(head_sha "$clone/armory")" = "$unpublished" ] || fail "submodule on an unpublished commit was moved"
+  pass "submodule on an unpublished commit is left as is and the clone stays STUCK"
+}
+
 test_detached_clean_ancestor_recovers
 test_detached_unique_commit_is_stuck_untouched
 test_detached_clean_ancestor_with_diverged_local_default_is_stuck_untouched
@@ -774,3 +881,6 @@ test_non_clone_dir_never_syncs_the_enclosing_repo
 test_non_clone_dir_named_directly_never_syncs_the_enclosing_repo
 test_symlinked_clone_still_syncs
 test_clone_root_named_by_another_spelling_still_syncs
+test_submodule_drift_repairs_and_follows_sync
+test_submodule_with_edits_is_stuck_untouched
+test_submodule_on_unpublished_commit_is_stuck_untouched
