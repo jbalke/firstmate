@@ -28,3 +28,4 @@ ok - the clone-root guard accepts a root named by a different spelling of the sa
 ok - submodule pointer drift self-repairs and submodules follow the fast-forward
 ok - submodule with its own edits is left as is and the clone stays STUCK
 ok - submodule on an unpublished commit is left as is and the clone stays STUCK
+exit=0

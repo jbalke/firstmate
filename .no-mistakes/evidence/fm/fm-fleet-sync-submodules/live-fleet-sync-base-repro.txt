@@ -1,0 +1,11 @@
+=== scenario: repro on BASE 64267f76 (before the fix) ===
+--- git status --porcelain (vegaos):
+ M armory
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/b-repro/home-vegaos bin/fm-fleet-sync.sh vegaos
+vegaos: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+exit=0
+--- git status --porcelain (vegaos):
+ M armory
+armory HEAD=2fbc8968972a recorded=0002ef1e0486
+leaf HEAD=e734c4a308fe recorded=e734c4a308fe
+super HEAD=83166bcba09f origin/main=d3ff067bc493

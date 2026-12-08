@@ -34,3 +34,4 @@ ok - with the opt-in only a local-only ship or a scout leaves origin's tip, for 
 ok - with the opt-in a named base branch still starts from origin's copy
 ok - with the opt-in an unclean slot is still refused, untouched, before any base is chosen
 # all fm-spawn-pool-base-freshen tests passed
+exit=0

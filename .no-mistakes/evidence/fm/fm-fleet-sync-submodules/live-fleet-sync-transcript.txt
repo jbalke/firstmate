@@ -1,0 +1,57 @@
+=== scenario: repro (target 72ac40c0) ===
+--- git status --porcelain (vegaos):
+ M armory
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-repro/home-vegaos bin/fm-fleet-sync.sh vegaos
+vegaos: submodule armory: updated dc3f69a4341e..4dd2d3c385bc
+vegaos: synced 334799a..2dcf9f4
+vegaos: submodule armory: updated 4dd2d3c385bc..cb2aa7f1cc4a
+vegaos: submodule armory/leaf: updated 0b74f10ea134..9834b8f7d0a1
+exit=0
+--- git status --porcelain (vegaos):
+armory HEAD=cb2aa7f1cc4a recorded=cb2aa7f1cc4a
+leaf HEAD=9834b8f7d0a1 recorded=9834b8f7d0a1
+super HEAD=2dcf9f4be967 origin/main=2dcf9f4be967
+=== scenario: edits (target 72ac40c0) ===
+--- git status --porcelain (edits):
+ M armory
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-edits/home-edits bin/fm-fleet-sync.sh edits
+edits: submodule armory: left as is: uncommitted changes
+edits: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+exit=0
+armory before=bc460969b157 after=bc460969b157
+1
+=== scenario: unpub (target 72ac40c0) ===
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-unpub/home-unpub bin/fm-fleet-sync.sh unpub
+unpub: submodule armory: left as is: commit f1926eb2b685 is on no remote branch
+unpub: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+exit=0
+armory before=f1926eb2b685 after=f1926eb2b685
+=== scenario: sibling (target 72ac40c0) ===
+--- git status --porcelain (sib):
+ M armory
+ M tools
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-sibling/home-sib bin/fm-fleet-sync.sh sib
+sib: submodule tools: left as is: uncommitted changes
+sib: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+exit=0
+armory before=e7f19c7a9f77 after=e7f19c7a9f77 (drifted but must NOT move: sibling tools has untracked file)
+/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-sibling/home-sib/projects/sib/tools/untracked.tmp
+=== scenario: nested (target 72ac40c0) ===
+--- git status --porcelain (nest):
+ M armory
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-nested/home-nest bin/fm-fleet-sync.sh nest
+nest: submodule armory: left as is: submodule armory/leaf has uncommitted changes
+nest: STUCK: on branch main with uncommitted changes, 1 commits behind origin/main - needs attention
+exit=0
+armory before=3b2204f2e762 after=3b2204f2e762 (must NOT move: nested leaf has edits)
+1
+=== scenario: detached (target 72ac40c0) ===
+--- git status --porcelain (det):
+armory=49039a9b25d5
+$ FM_HOME=/var/folders/kc/90bft43x3sj0s76yp56ylh7c0000gn/T//fmlive.UK7OQs/t-detached/home-det bin/fm-fleet-sync.sh det
+det: recovered: re-attached main (already current)
+det: submodule armory: updated 49039a9b25d5..9ff4499df0a0
+det: submodule armory/leaf: updated 8274bcada5a0..686bc1606238
+exit=0
+--- git status --porcelain (det):
+armory=9ff4499df0a0 recorded=9ff4499df0a0 branch=main
