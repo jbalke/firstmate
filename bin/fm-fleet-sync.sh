@@ -381,9 +381,11 @@ sync_project() {
 
   # Self-repair submodule pointer drift (a submodule left at an old commit by an
   # earlier fast-forward) on the default branch, but only when nothing else in
-  # the clone has changed; any change the repair could not clear stays dirty and
-  # is reported STUCK below.
-  if [ "$cur" = "$DEFAULT" ] && [ "$dirty" = yes ] && fm_submodule_only_drift "$PROJ"; then
+  # the clone has changed and check finds no submodule, at any depth, that the
+  # move would leave changed; anything else stays dirty and is reported STUCK
+  # below.
+  if [ "$cur" = "$DEFAULT" ] && [ "$dirty" = yes ] && fm_submodule_only_drift "$PROJ" \
+    && fm_submodule_sync "$PROJ" "$label: " check; then
     fm_submodule_sync "$PROJ" "$label: " move || true
     [ -n "$(git -C "$PROJ" status --porcelain 2>/dev/null | head -1)" ] || dirty=no
   fi

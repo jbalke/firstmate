@@ -4807,8 +4807,8 @@ freshen_spawn_worktree_base() { # <worktree> <base-branch> <project> <mode>; 2 w
   }
   # Repair submodule pointer drift only when check finds no submodule, at any
   # depth, that the move would leave changed, so a refusal below leaves the
-  # slot as it was. Pins below a drifted submodule are only known once it
-  # moves, so those are checked as they move.
+  # slot as it was, unless an update fails or a pin below a drifted submodule,
+  # only known once it moves, blocks; only safe moves happen either way.
   if [ -n "$status" ] && fm_submodule_only_drift "$worktree" \
     && fm_submodule_sync "$worktree" "error: pooled worktree '$worktree': " check >&2; then
     fm_submodule_sync "$worktree" "note: pooled worktree '$worktree': " move >&2 || true
