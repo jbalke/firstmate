@@ -8006,7 +8006,7 @@ esac
 # abacusai takes the same task-channel grants through its own --add-dir.
 case "$LAUNCH" in
 *__ABACUSADDDIRS__*)
-  ABACUS_ADD_DIRS=$(claude_add_dirs_flag "$KIND" "$STATE" "$DATA" "$FM_ROOT" "$ID") || {
+  ABACUS_ADD_DIRS=$(claude_add_dirs_flag "$KIND" "$STATE" "$BRIEF_DIR_REAL" "$FM_ROOT" "$ID") || {
     echo "error: could not resolve the task-channel directories for $ID's abacusai --add-dir grant" >&2
     exit 1
   }

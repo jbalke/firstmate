@@ -43,12 +43,12 @@ test_repository_positional_is_scout_optional_and_ship_required() {
   out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scout-no-repo --scout 2>&1); rc=$?
   expect_code 0 "$rc" "scout scaffold without a repository must succeed (got: $out)"
   grep -Fxq 'You are in a disposable git worktree of the task repository, at a detached HEAD on a clean default branch.' \
-    "$home/data/scout-no-repo/brief.md" || fail "scout scaffold without a repository rendered a malformed Setup line"
+    "$(fm_test_task_dir "$home" scout-no-repo)/brief.md" || fail "scout scaffold without a repository rendered a malformed Setup line"
 
   out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scout-no-repo-base --scout --base-branch release/1 2>&1); rc=$?
   expect_code 0 "$rc" "scout scaffold with a base branch and no repository must succeed (got: $out)"
   # shellcheck disable=SC2016 # The inner shell expands its own positional parameters.
-  out=$(bash -c '. "$1" && fm_brief_base_branches "$2"' _ "$ROOT/bin/fm-dod-lib.sh" "$home/data/scout-no-repo-base/brief.md") \
+  out=$(bash -c '. "$1" && fm_brief_base_branches "$2"' _ "$ROOT/bin/fm-dod-lib.sh" "$(fm_test_task_dir "$home" scout-no-repo-base)/brief.md") \
     || fail "repository-less scout Setup line lost its base branch"
   [ "$out" = release/1 ] || fail "repository-less scout Setup line carried the wrong base branch: $out"
 
@@ -812,7 +812,7 @@ test_crewmate_scaffolds_open_with_status_then_work() {
     else
       FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1
     fi
-    brief="$home/data/$id/brief.md"
+    brief="$(fm_test_task_dir "$home" "$id" firstmate)/brief.md"
     second=$(sed -n 2p "$brief")
     lead='Your first action'
     next='then begin the first unit of work'
@@ -847,11 +847,11 @@ test_status_first_opening_is_off_by_default() {
     else
       FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1
     fi
-    brief="$home/data/$id/brief.md"
+    brief="$(fm_test_task_dir "$home" "$id" firstmate)/brief.md"
     [ -z "$(sed -n 2p "$brief")" ] || fail "$kind scaffold gained a second line with the switch off (got: $(sed -n 2p "$brief"))"
     assert_no_grep "stall, not a finish" "$brief" "$kind scaffold carries the status-then-work line with the switch off"
   done
-  assert_grep '1. First action: create your branch: ' "$home/data/brief-opening-off-ship/brief.md" \
+  assert_grep '1. First action: create your branch: ' "$(fm_test_task_dir "$home" brief-opening-off-ship firstmate)/brief.md" \
     "ship Setup step 1 lost its upstream wording with the switch off"
   pass "fm-brief.sh: status-then-work opening is off without config/brief-status-first"
 }
@@ -1744,7 +1744,7 @@ test_base_branch_is_rendered_and_bounded() {
   # fast-forwarding that branch locally instead of "local main".
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-base-lo-b5 some-proj --mode local-only --base-branch feature/hub >/dev/null 2>&1 \
     || fail "local-only --base-branch should scaffold"
-  brief="$home/data/brief-base-lo-b5/brief.md"
+  brief="$(fm_test_task_dir "$home" brief-base-lo-b5 some-proj)/brief.md"
   base=$(fm_brief_base_branches "$brief")
   [ "$base" = feature/hub ] || fail "the local-only brief recorded base '$base', not feature/hub"
   assert_grep 'at a detached HEAD on a clean copy of its base branch.' "$brief" \

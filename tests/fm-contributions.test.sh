@@ -251,8 +251,8 @@ test_enrolled_issue_replies() {
   forge_home "$home"
   : > "$home/config/contribution-issue-replies"
   printf 'HomeAccount\n' > "$home/forge/issue-opener"
-  record="$home/data/filed/contributions.json"
   with_home "$home" "$tool" enroll filed "$url" || fail 'could not enroll the issue'
+  record="$(fm_task_data_find "$home/data" filed)/contributions.json"
   jq -e --arg url "$url" '.records | length == 1 and .[0].url == $url and .[0].kind == "issue"
     and .[0].observation == null' "$record" >/dev/null || fail 'missing enrolled issue record'
   with_home "$home" "$tool" owned | jq -e 'length == 1 and .[0].url == "https://github.com/o/r/pull/8"' >/dev/null \
@@ -1083,10 +1083,10 @@ test_oldest_observations_use_the_whole_rotation() {
       || fail "oldest-observation order at sweep $cycle was $(cat "$home/forge/order"), expected $actual"
   done
   jq -e '.records[0].observation.state == "merged" and .records[0].error == null' \
-    "$home/data/late-terminal/contributions.json" >/dev/null || fail 'terminal settlement consumed a read slot'
+    "$(fm_task_data_find "$home/data" late-terminal)/contributions.json" >/dev/null || fail 'terminal settlement consumed a read slot'
   jq -e --slurpfile owner "$home/data/delivery/contributions.json" '.records[0] | {checked_at,error,observation}
     == ($owner[0].records[0] | {checked_at,error,observation})' \
-    "$home/data/duplicate/contributions.json" >/dev/null || fail 'duplicate owner did not receive the shared observation'
+    "$(fm_task_data_find "$home/data" duplicate)/contributions.json" >/dev/null || fail 'duplicate owner did not receive the shared observation'
   pass 'five due URLs rotate within ceil(5/2) sweeps, oldest first with URL ties and one attempt per URL'
 }
 

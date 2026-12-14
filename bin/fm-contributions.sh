@@ -299,7 +299,7 @@ safe_record_path() {
 read_saved() {
   local file dir task selected
   local -a files=() tasks=() rejected=()
-  ERRORS=0
+  ERRORS=0 SYMLINKED=0
   printf '[]\n' > "$TMP/rejected.json"
   if [ -L "$DATA" ]; then
     ERRORS=1; printf '[]\n' > "$TMP/saved.json"; return 0
@@ -308,9 +308,10 @@ read_saved() {
     [ -e "$file" ] || [ -L "$file" ] || continue
     fm_dirname_to dir "$file"
     fm_basename_to task "$dir"
-    fm_task_data_find_to selected "$DATA" "$task" || { ERRORS=$((ERRORS + 1)); continue; }
+    fm_task_data_find_to selected "$DATA" "$task" || { ERRORS=$((ERRORS + 1)); safe_record_path "$file" || SYMLINKED=1; continue; }
     [ "$dir" = "$selected" ] || continue
     if ! safe_record_path "$file" || [ ! -f "$file" ]; then
+      safe_record_path "$file" || SYMLINKED=1
       ERRORS=$((ERRORS + 1))
       rejected+=("$task")
       continue
@@ -809,6 +810,8 @@ poll() {
   get_input
   read_saved
   [ "$ERRORS" -eq 0 ] || printf 'contributions: %s unreadable durable record(s)\n' "$ERRORS"
+  # A malformed record only skips its owner, but a symlinked path ends the poll.
+  [ "$SYMLINKED" -eq 0 ] || fail 'contribution directory is a symlink'
   clear_unsupported_errors
   read_schedule
   # Each line gives one supported URL's settlement status, the URL itself,
