@@ -1,0 +1,14 @@
+fm-dod-lib exit=0
+fm-merge-local exit=0
+fm-brief exit=0
+fm-cd-pretool-check exit=1
+fm-abacusai-harness exit=0
+fm-spawn-herdr-lease exit=0
+fm-dispatch-resolve exit=0
+fm-spawn-compact-adviser-disable exit=0
+fm-subagent-pretool-check exit=0
+fm-fleet-sync exit=0
+fm-task-delivery exit=0
+fm-session-lock-ancestry exit=0
+fm-wake-queue exit=0
+fm-contributions exit=0

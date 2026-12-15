@@ -1,0 +1,16 @@
+== plain primary checkout .git vs .git
+$ [primary] cd projects/foo
+exit=2 stdout= stderr={"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[persistent-cd] a persistent top-level directory change in the primary firstmate checkout is blocked; it would move the shell out of the home so a later firstmate-owned command runs inside a project clone. Reach the target without moving the shell - use git -C <dir> or an absolute path on the command itself - or scope the cd to a subshell like (cd <dir> && ...)."}
+$ [primary] (cd projects/foo && ls)
+exit=0 stdout= stderr=
+$ [primary] ls -la
+exit=0 stdout= stderr=
+$ [primary] git -C projects/foo status
+exit=0 stdout= stderr=
+$ [task-worker FM_TASK_ID=fm-x] cd projects/foo
+exit=0 stdout= stderr=
+== codex mode (no --claude)
+task-worker codex exit=0
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"},"systemMessage":"[persistent-cd] a persistent top-level directory change in the primary firstmate checkout is blocked; it would move the shell out of the home so a later firstmate-owned command runs inside a project clone. Reach the target without moving the shell - use git -C <dir> or an absolute path on the command itself - or scope the cd to a subshell like (cd <dir> && ...)."}
+{"decision":"deny","reason":"[persistent-cd] a persistent top-level directory change in the primary firstmate checkout is blocked; it would move the shell out of the home so a later firstmate-owned command runs inside a project clone. Reach the target without moving the shell - use git -C <dir> or an absolute path on the command itself - or scope the cd to a subshell like (cd <dir> && ...)."}
+primary codex exit=2

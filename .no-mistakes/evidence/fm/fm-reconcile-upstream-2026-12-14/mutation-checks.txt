@@ -1,0 +1,8 @@
+Mutation checks in throwaway clones of 4efbcf56:
+1) bin/fm-spawn.sh abacusai grant reverted to "$DATA" (whole data dir):
+   tests/fm-abacusai-harness.test.sh exit=1
+   not ok - task data grant missing (missing: '--add-dir .../home/data/ab-ok')
+2) bin/fm-contributions.sh SYMLINKED fail line removed:
+   tests/fm-contributions.test.sh exit=1
+   not ok - poll wrote through symlink at tasks
+With the commit as shipped both suites pass (see tests/*.log).

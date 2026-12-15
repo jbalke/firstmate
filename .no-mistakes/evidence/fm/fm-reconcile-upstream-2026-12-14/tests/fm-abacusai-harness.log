@@ -1,0 +1,17 @@
+ok - abacusai native identity beats a leaked Claude marker; anchored liveness
+ok - launch boundary clears the Claude family, keeps the rest, pins the ABACUS_* switches, and execs
+ok - worker-only resolution and lifecycle capabilities
+ok - launch verdicts: trust dialog, router fallback, model mismatch, confirmation, and pending
+ok - interrupt screen read: independent anchored working signals, prompts, and idle only from the bare composer
+ok - Herdr: the ctrl+enter placeholder is a working signal, a submit to a recorded abacusai pane reads its working signals while a read with no harness named does not, the cursorless composer reads idle, draft, and running, and only an abacusai pane maps the bullet title
+ok - private settings hooks, StopFailure close, screen-close trust, and stale-generation rejection
+ok - Herdr self-registration reports through the pane CLI and is a no-op elsewhere
+ok - scout launch: boundary, autonomy, settings, grants, pinned model, positional doorbell; effort recorded and omitted
+ok - launch readiness requires the positional brief's own hook and a confirmed model
+ok - a silently different model refuses the spawn and closes the pane; an unpinned launch runs on the default
+ok - a gate failure that cannot close its pane keeps the record and warns
+ok - an unverified abacusai version warns and is recorded
+ok - relaunch: fresh generation, doorbell, recorded version, and its own readiness hook
+ok - teardown removes the private settings file
+ok - the workspace-trust dialog fails the launch, is never answered, and closes the pane
+ok - secondmate, non-tmux/herdr backends, and env -i launch homes are refused before launch
